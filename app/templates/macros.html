@@ -1,0 +1,147 @@
+{% macro icon(name) -%}
+{%- set paths = {
+  'dashboard': 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
+  'income': 'M12 4v12M6 10l6-6 6 6M4 20h16',
+  'expenses': 'M12 4v12M6 10l6 6 6-6M4 20h16',
+  'categories': 'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',
+  'budgets': 'M12 3a9 9 0 1 0 9 9h-9z M15 3.5A9 9 0 0 1 20.5 9H15z',
+  'transactions': 'M7 7h14M7 12h14M7 17h14M3 7h.01M3 12h.01M3 17h.01',
+  'reports': 'M4 20V10M10 20V4M16 20v-7M22 20H2'
+} -%}
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}
+
+{% macro delete_button(action, message, extra={}) -%}
+<form method="post" action="{{ action }}" class="d-inline" data-confirm="{{ message }}">
+  {{ csrf() }}
+  {% for key, value in extra.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <button class="btn btn-sm btn-outline-danger">Delete</button>
+</form>
+{%- endmacro %}
+
+{% macro invalid(errors, field, fallback='') -%}
+<div class="invalid-feedback {{ 'd-block' if errors.get(field) }}">{{ errors.get(field, fallback) }}</div>
+{%- endmacro %}
+
+{% macro budget_progress(budget) -%}
+{% set colour = {'ok': 'success', 'warning': 'warning', 'exceeded': 'danger'}[budget.status] %}
+<div class="d-flex justify-content-between small mb-1">
+  <span class="fw-semibold">{{ budget.label }}
+    {% if budget.status == 'exceeded' %}<span class="badge text-bg-danger ms-1">Exceeded</span>
+    {% elif budget.status == 'warning' %}<span class="badge text-bg-warning ms-1">Near limit</span>{% endif %}
+  </span>
+  <span class="text-secondary">{{ budget.spent|money }} of {{ budget.amount|money }} ({{ budget.percent }}%)</span>
+</div>
+<div class="progress" role="progressbar" aria-label="{{ budget.label }} budget used"
+     aria-valuenow="{{ budget.percent }}" aria-valuemin="0" aria-valuemax="100">
+  <div class="progress-bar bg-{{ colour }}" data-width="{{ [budget.percent|float, 100]|min }}"></div>
+</div>
+{%- endmacro %}
+
+{% macro transaction_table(items, args=None, filters=None, back=None, actions=True) -%}
+{% macro sort_header(key, label) -%}
+  {% if filters %}
+    {% set next = 'asc' if filters.sort == key and filters.order == 'desc' else 'desc' %}
+    <a class="sort-link" href="{{ url_for(request.endpoint, **dict(request.view_args, **dict(args, sort=key, order=next))) }}">{{ label }}
+      {% if filters.sort == key %}{{ '▲' if filters.order == 'asc' else '▼' }}{% endif %}</a>
+  {% else %}{{ label }}{% endif %}
+{%- endmacro %}
+<div class="table-responsive">
+<table class="table table-hover align-middle mb-0">
+  <thead><tr>
+    <th>{{ sort_header('date', 'Date') }}</th><th>Description</th><th>Category</th><th>Method</th>
+    <th class="text-end">{{ sort_header('amount', 'Amount') }}</th>
+    {% if actions %}<th class="text-end">Actions</th>{% endif %}
+  </tr></thead>
+  <tbody>
+  {% for item in items %}
+    {% set kind = 'income' if item.type == 'income' else 'expenses' %}
+    <tr>
+      <td class="text-nowrap">{{ item.txn_date|day }}</td>
+      <td class="description">{{ item.description or '—' }}</td>
+      <td><span class="badge rounded-pill pill-{{ item.type }}">{{ item.category_name }}</span></td>
+      <td class="text-nowrap">{{ item.payment_method }}</td>
+      <td class="text-end text-nowrap fw-semibold {{ 'text-success' if item.type == 'income' else 'text-danger' }}">
+        {{ '+' if item.type == 'income' else '−' }}{{ item.amount|money }}</td>
+      {% if actions %}
+      <td class="text-end text-nowrap">
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('transactions.edit', kind=kind, transaction_id=item.id) }}">Edit</a>
+        {{ delete_button(url_for('transactions.delete', kind=kind, transaction_id=item.id),
+                         'Delete this ' ~ item.type ~ ' of ' ~ (item.amount|money) ~ '?',
+                         {'back': back} if back else {}) }}
+      </td>
+      {% endif %}
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="text-center text-secondary py-4">No transactions to show.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{% macro pagination(result, args) -%}
+{% if result.pages > 1 %}
+<nav class="d-flex justify-content-between align-items-center p-3 border-top" aria-label="Pagination">
+  <span class="small text-secondary">Page {{ result.page }} of {{ result.pages }} · {{ result.total }} records</span>
+  <ul class="pagination pagination-sm mb-0">
+    {% for label, number, disabled in [('Previous', result.page - 1, result.page == 1),
+                                       ('Next', result.page + 1, result.page == result.pages)] %}
+    <li class="page-item {{ 'disabled' if disabled }}">
+      <a class="page-link" href="{{ url_for(request.endpoint, **dict(request.view_args, **dict(args, page=number))) }}">{{ label }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro filter_form(filters, categories, show_type, export=False, args={}) -%}
+<form method="get" class="card card-body mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-4 col-xl-3">
+      <label class="form-label" for="q">Search description</label>
+      <input class="form-control" id="q" name="q" value="{{ filters.q }}" maxlength="100">
+    </div>
+    {% if show_type %}
+    <div class="col-6 col-md-4 col-xl-2">
+      <label class="form-label" for="type">Type</label>
+      <select class="form-select" id="type" name="type">
+        <option value="">All</option>
+        {% for value in ['income', 'expense'] %}
+        <option value="{{ value }}" {{ 'selected' if filters.type == value }}>{{ value|title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="col-6 col-md-4 col-xl-2">
+      <label class="form-label" for="category_id">Category</label>
+      <select class="form-select" id="category_id" name="category_id">
+        <option value="">All</option>
+        {% for c in categories %}
+        <option value="{{ c.id }}" data-type="{{ c.type }}" {{ 'selected' if filters.category_id == c.id }}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <label class="form-label" for="date_from">From</label>
+      <input type="date" class="form-control" id="date_from" name="date_from" value="{{ filters.date_from or '' }}">
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <label class="form-label" for="date_to">To</label>
+      <input type="date" class="form-control" id="date_to" name="date_to" value="{{ filters.date_to or '' }}">
+    </div>
+    <input type="hidden" name="sort" value="{{ filters.sort }}">
+    <input type="hidden" name="order" value="{{ filters.order }}">
+    <div class="col-12 d-flex flex-wrap gap-2 mt-3">
+      <button class="btn btn-primary">Apply filters</button>
+      <a class="btn btn-outline-secondary" href="{{ request.path }}">Clear</a>
+      {% if export %}
+      <a class="btn btn-outline-success ms-md-auto" href="{{ url_for('transactions.export_csv', **args) }}">Export filtered CSV</a>
+      {% endif %}
+    </div>
+  </div>
+</form>
+{%- endmacro %}

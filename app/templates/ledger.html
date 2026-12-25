@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "macros.html" import filter_form, transaction_table, pagination %}
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block actions %}
+<a class="btn btn-primary" href="{{ url_for('transactions.create', kind=kind) }}">+ Add {{ txn_type }}</a>
+{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  {% for label, value in [('This month', this_month), ('All time', all_time),
+                          ('Matching filters', result[txn_type])] %}
+  <div class="col-12 col-md-4"><div class="card stat stat-{{ txn_type }}"><div class="card-body">
+    <div class="stat-title">{{ label }}</div>
+    <div class="stat-value">{{ value|money }}</div>
+  </div></div></div>
+  {% endfor %}
+</div>
+{{ filter_form(filters, categories, False) }}
+<div class="card">
+  <div class="card-header">{{ title }} history</div>
+  {{ transaction_table(result['items'], args, filters) }}
+  {{ pagination(result, args) }}
+</div>
+{% endblock %}

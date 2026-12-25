@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, delete_button %}
+{% block title %}Categories{% endblock %}
+{% block heading %}Categories{% endblock %}
+{% block content %}
+<form method="post" action="{{ url_for('categories.create') }}" class="card card-body mb-3 needs-validation" novalidate>
+  {{ csrf() }}
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-6">
+      <label class="form-label" for="name">New category name</label>
+      <input class="form-control" id="name" name="name" maxlength="60" required pattern=".*\S.*">
+    </div>
+    <div class="col-8 col-md-3">
+      <label class="form-label" for="type">Type</label>
+      <select class="form-select" id="type" name="type" required>
+        <option value="expense">Expense</option><option value="income">Income</option>
+      </select>
+    </div>
+    <div class="col-4 col-md-3"><button class="btn btn-primary w-100">Add</button></div>
+  </div>
+</form>
+
+<div class="row g-3">
+  {% for title, categories in groups %}
+  <div class="col-12 col-xl-6"><div class="card h-100">
+    <div class="card-header">{{ title }}</div>
+    <ul class="list-group list-group-flush">
+      {% for c in categories %}
+      <li class="list-group-item">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <span class="fw-semibold {{ 'text-secondary' if not c.is_active }}">{{ c.name }}</span>
+            <span class="badge text-bg-light border">{{ 'Predefined' if c.is_default else 'Custom' }}</span>
+            {% if not c.is_active %}<span class="badge text-bg-secondary">Archived</span>{% endif %}
+            <div class="small text-secondary">{{ c.transaction_count }} transactions · {{ c.budget_count }} budgets</div>
+          </div>
+          <div class="d-flex gap-1">
+            {% if not c.is_default %}
+            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#rename-{{ c.id }}" aria-expanded="false">Rename</button>
+            {% endif %}
+            <form method="post" action="{{ url_for('categories.status', category_id=c.id) }}">
+              {{ csrf() }}<input type="hidden" name="active" value="{{ '0' if c.is_active else '1' }}">
+              <button class="btn btn-sm btn-outline-secondary">{{ 'Archive' if c.is_active else 'Restore' }}</button>
+            </form>
+            {% if not c.is_default and not c.transaction_count and not c.budget_count %}
+            {{ delete_button(url_for('categories.delete', category_id=c.id), 'Delete the category "' ~ c.name ~ '"?') }}
+            {% endif %}
+          </div>
+        </div>
+        {% if not c.is_default %}
+        <div class="collapse" id="rename-{{ c.id }}">
+          <form method="post" action="{{ url_for('categories.rename', category_id=c.id) }}" class="input-group input-group-sm mt-2 needs-validation" novalidate>
+            {{ csrf() }}
+            <input class="form-control" name="name" value="{{ c.name }}" maxlength="60" required pattern=".*\S.*" aria-label="New name">
+            <button class="btn btn-primary">Save</button>
+          </form>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div></div>
+  {% endfor %}
+</div>
+{% endblock %}

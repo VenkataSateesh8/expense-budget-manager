@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "macros.html" import budget_progress %}
+{% block title %}Reports{% endblock %}
+{% block heading %}Reports{% endblock %}
+{% block content %}
+<div class="card mb-3">
+  <div class="card-header">Export transactions to CSV</div>
+  <div class="card-body">
+    <form method="get" action="{{ url_for('transactions.export_csv') }}" class="row g-2 align-items-end">
+      <div class="col-6 col-md-3"><label class="form-label" for="export_from">From</label>
+        <input type="date" class="form-control" id="export_from" name="date_from"></div>
+      <div class="col-6 col-md-3"><label class="form-label" for="export_to">To</label>
+        <input type="date" class="form-control" id="export_to" name="date_to"></div>
+      <div class="col-6 col-md-3"><label class="form-label" for="export_type">Type</label>
+        <select class="form-select" id="export_type" name="type">
+          <option value="">All</option><option value="income">Income</option><option value="expense">Expense</option>
+        </select></div>
+      <div class="col-6 col-md-3"><button class="btn btn-success w-100">Download CSV</button></div>
+    </form>
+  </div>
+</div>
+
+<form method="get" class="card card-body mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-md-3"><label class="form-label" for="year">Summary year</label>
+      <select class="form-select" id="year" name="year">
+        {% for y in years %}<option {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+      </select></div>
+    <div class="col-6 col-md-3"><label class="form-label" for="month">Detail month</label>
+      <input type="month" class="form-control" id="month" name="month" value="{{ month.strftime('%Y-%m') }}"></div>
+    <div class="col-12 col-md-3"><button class="btn btn-primary">Update report</button></div>
+  </div>
+</form>
+
+<div class="card mb-3">
+  <div class="card-header">Monthly income, expenses and savings, {{ year }}</div>
+  <div class="card-body"><div class="chart-box"><canvas id="yearChart" aria-label="Monthly savings summary" role="img"></canvas></div></div>
+  <div class="table-responsive"><table class="table table-hover mb-0 text-end">
+    <thead><tr><th class="text-start">Month</th><th>Income</th><th>Expenses</th><th>Savings</th><th>Savings rate</th></tr></thead>
+    <tbody>
+      {% for row in summary.months %}
+      <tr><td class="text-start">{{ row.month|month_name }}</td><td>{{ row.income|money }}</td><td>{{ row.expense|money }}</td>
+        <td class="{{ 'text-danger' if row.savings < 0 }}">{{ row.savings|money }}</td>
+        <td>{{ row.savings_rate ~ '%' if row.savings_rate is not none else '—' }}</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold"><tr><td class="text-start">Total</td><td>{{ summary.income|money }}</td>
+      <td>{{ summary.expense|money }}</td><td>{{ summary.savings|money }}</td><td></td></tr></tfoot>
+  </table></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-6"><div class="card h-100">
+    <div class="card-header">Expenses by category, {{ month|month_name }}</div>
+    <div class="table-responsive"><table class="table mb-0 text-end">
+      <thead><tr><th class="text-start">Category</th><th>Count</th><th>Amount</th><th>Share</th></tr></thead>
+      <tbody>
+        {% for row in breakdown.rows %}
+        <tr><td class="text-start">{{ row.name }}</td><td>{{ row.count }}</td><td>{{ row.total|money }}</td><td>{{ row.share }}%</td></tr>
+        {% else %}<tr><td colspan="4" class="text-center text-secondary">No expenses this month.</td></tr>{% endfor %}
+      </tbody>
+      <tfoot class="fw-bold"><tr><td class="text-start">Total</td><td></td><td>{{ breakdown.total|money }}</td><td></td></tr></tfoot>
+    </table></div>
+  </div></div>
+  <div class="col-12 col-xl-6"><div class="card h-100">
+    <div class="card-header">Budget vs actual, {{ month|month_name }}</div>
+    <div class="card-body">
+      {% for budget in budgets %}<div class="mb-3">{{ budget_progress(budget) }}
+        <div class="small {{ 'text-danger' if budget.remaining < 0 else 'text-secondary' }}">
+          {{ 'Over by ' ~ ((-budget.remaining)|money) if budget.remaining < 0 else 'Remaining ' ~ (budget.remaining|money) }}</div></div>
+      {% else %}<p class="text-secondary mb-0">No budgets for this month.</p>{% endfor %}
+    </div>
+  </div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"
+        integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+  BudgetCharts.yearly({{ url_for('api.yearly', year=year)|tojson }}, {{ currency_symbol|tojson }}, {{ locale|tojson }});
+</script>
+{% endblock %}

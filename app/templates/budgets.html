@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, delete_button, budget_progress %}
+{% block title %}Budgets{% endblock %}
+{% block heading %}Budgets <small class="text-secondary fs-6">{{ month|month_name }}</small>{% endblock %}
+{% block actions %}
+<form method="get" class="d-flex gap-2">
+  <input type="month" class="form-control" name="month" value="{{ month.strftime('%Y-%m') }}" aria-label="Show month">
+  <button class="btn btn-outline-primary">Show</button>
+</form>
+{% endblock %}
+{% block content %}
+{% if errors.form %}<div class="alert alert-danger">{{ errors.form }}</div>{% endif %}
+<form method="post" action="{{ url_for('budgets.create') }}" class="card card-body mb-3 needs-validation" novalidate>
+  {{ csrf() }}
+  <div class="row g-2 align-items-start">
+    {% include "budget_fields.html" %}
+    <div class="col-12 col-md-2"><label class="form-label d-none d-md-block">&nbsp;</label>
+      <button class="btn btn-primary w-100">Create</button></div>
+  </div>
+</form>
+
+{% if over_allocated %}
+<div class="alert alert-info">Category budgets total {{ category_total|money }}, which is more than the overall budget of {{ overall.amount|money }}.</div>
+{% endif %}
+
+<div class="row g-3">
+  {% for budget in budgets %}
+  <div class="col-12 col-xl-6"><div class="card h-100"><div class="card-body">
+    {{ budget_progress(budget) }}
+    <dl class="row text-center my-3">
+      <div class="col-4"><dt class="small text-secondary">Budget</dt><dd class="mb-0">{{ budget.amount|money }}</dd></div>
+      <div class="col-4"><dt class="small text-secondary">Spent</dt><dd class="mb-0">{{ budget.spent|money }}</dd></div>
+      <div class="col-4"><dt class="small text-secondary">Remaining</dt>
+        <dd class="mb-0 {{ 'text-danger fw-semibold' if budget.remaining < 0 }}">{{ budget.remaining|money }}</dd></div>
+    </dl>
+    <div class="d-flex gap-2 justify-content-end">
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('budgets.edit', budget_id=budget.id) }}">Edit</a>
+      {{ delete_button(url_for('budgets.delete', budget_id=budget.id), 'Delete the ' ~ budget.label ~ ' budget? Transactions are not affected.') }}
+    </div>
+  </div></div></div>
+  {% else %}
+  <div class="col-12"><div class="card card-body text-center text-secondary">No budgets for {{ month|month_name }}.</div></div>
+  {% endfor %}
+</div>
+{% endblock %}

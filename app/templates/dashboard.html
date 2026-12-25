@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "macros.html" import budget_progress, transaction_table %}
+{% block title %}Dashboard{% endblock %}
+{% block heading %}Dashboard <small class="text-secondary fs-6">{{ month|month_name }}</small>{% endblock %}
+{% block actions %}
+<a class="btn btn-success" href="{{ url_for('transactions.create', kind='income') }}">+ Add income</a>
+<a class="btn btn-primary" href="{{ url_for('transactions.create', kind='expenses') }}">+ Add expense</a>
+{% endblock %}
+{% block content %}
+{% for budget in alerts %}
+<div class="alert alert-{{ 'danger' if budget.status == 'exceeded' else 'warning' }}" role="alert">
+  <strong>{{ budget.label }} budget:</strong>
+  {% if budget.status == 'exceeded' %}exceeded by {{ (-budget.remaining)|money }}.
+  {% else %}{{ budget.percent }}% used, {{ budget.remaining|money }} left.{% endif %}
+</div>
+{% endfor %}
+
+<div class="row g-3 mb-3">
+  {% set cards = [
+    ('Total income', totals.income|money, 'All time', 'income'),
+    ('Total expenses', totals.expense|money, 'All time', 'expense'),
+    ('Available balance', totals.balance|money, 'Income minus expenses', 'expense' if totals.balance < 0 else 'balance'),
+    ("This month's budget", overall_budget.amount|money if overall_budget else 'Not set',
+       'Spent so far: ' ~ (month_totals.expense|money), 'budget'),
+    ('Remaining budget', overall_budget.remaining|money if overall_budget else '—',
+       (overall_budget.percent ~ '% used') if overall_budget else 'Set an overall budget',
+       'expense' if overall_budget and overall_budget.remaining < 0 else 'balance')] %}
+  {% for title, value, note, tone in cards %}
+  <div class="col-12 col-sm-6 col-xl">
+    <div class="card stat stat-{{ tone }} h-100"><div class="card-body">
+      <div class="stat-title">{{ title }}</div>
+      <div class="stat-value">{{ value }}</div>
+      <div class="small text-secondary">{{ note }}</div>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-xl-8"><div class="card h-100">
+    <div class="card-header">Income vs expenses, last 6 months</div>
+    <div class="card-body"><div class="chart-box"><canvas id="trendChart" aria-label="Monthly income versus expenses" role="img"></canvas></div></div>
+  </div></div>
+  <div class="col-12 col-xl-4"><div class="card h-100">
+    <div class="card-header">Expenses by category, {{ month|month_name }}</div>
+    <div class="card-body"><div class="chart-box"><canvas id="categoryChart" aria-label="Expenses by category" role="img"></canvas></div></div>
+  </div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between"><span>Budget utilisation</span>
+    <a href="{{ url_for('budgets.index') }}">Manage budgets</a></div>
+  <div class="card-body">
+    {% for budget in budgets %}<div class="mb-3">{{ budget_progress(budget) }}</div>
+    {% else %}<p class="text-secondary mb-0">No budgets for this month yet.</p>{% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between"><span>Recent transactions</span>
+    <a href="{{ url_for('transactions.history') }}">View all</a></div>
+  {{ transaction_table(recent, actions=False) }}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"
+        integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+  BudgetCharts.dashboard({{ url_for('api.charts')|tojson }}, {{ currency_symbol|tojson }}, {{ locale|tojson }});
+</script>
+{% endblock %}

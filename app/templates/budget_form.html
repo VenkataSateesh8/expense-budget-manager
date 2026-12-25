@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Edit budget{% endblock %}
+{% block heading %}Edit budget{% endblock %}
+{% block content %}
+{% if errors.form %}<div class="alert alert-danger">{{ errors.form }}</div>{% endif %}
+<div class="card card-body">
+  <form method="post" class="needs-validation" novalidate>
+    {{ csrf() }}
+    <div class="row g-3">
+      {% include "budget_fields.html" %}
+      <div class="col-12 d-flex gap-2">
+        <button class="btn btn-primary">Save budget</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('budgets.index', month=budget.month.strftime('%Y-%m')) }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

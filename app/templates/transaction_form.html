@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, invalid %}
+{% set verb = 'Edit' if record else 'Add' %}
+{% block title %}{{ verb }} {{ txn_type }}{% endblock %}
+{% block heading %}{{ verb }} {{ txn_type }}{% endblock %}
+{% block content %}
+<div class="card form-card"><div class="card-body">
+  {% if not categories %}
+  <div class="alert alert-warning">No active {{ txn_type }} categories.
+    <a href="{{ url_for('categories.index') }}">Add or restore one</a> first.</div>
+  {% endif %}
+  <form method="post" class="needs-validation" novalidate>
+    {{ csrf() }}
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label" for="amount">Amount ({{ currency_symbol }})</label>
+        <input class="form-control {{ 'is-invalid' if errors.amount }}" type="number" id="amount" name="amount"
+               min="0.01" max="9999999999.99" step="0.01" required value="{{ values.get('amount', '') }}">
+        {{ invalid(errors, 'amount', 'Enter an amount above zero with up to 2 decimals.') }}
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="txn_date">Date</label>
+        <input class="form-control {{ 'is-invalid' if errors.txn_date }}" type="date" id="txn_date" name="txn_date"
+               min="{{ min_date.isoformat() }}" max="{{ today.isoformat() }}" required value="{{ values.get('txn_date', '') }}">
+        {{ invalid(errors, 'txn_date', 'Choose a date that is not in the future.') }}
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="category_id">Category</label>
+        <select class="form-select {{ 'is-invalid' if errors.category_id }}" id="category_id" name="category_id" required>
+          <option value="">Choose…</option>
+          {% for c in categories %}
+          <option value="{{ c.id }}" {{ 'selected' if values.get('category_id')|string == c.id|string }}>{{ c.name }}{{ ' (archived)' if not c.is_active }}</option>
+          {% endfor %}
+        </select>
+        {{ invalid(errors, 'category_id', 'Select a category.') }}
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="payment_method">Payment method</label>
+        <select class="form-select {{ 'is-invalid' if errors.payment_method }}" id="payment_method" name="payment_method" required>
+          <option value="">Choose…</option>
+          {% for method in payment_methods %}
+          <option {{ 'selected' if values.get('payment_method') == method }}>{{ method }}</option>
+          {% endfor %}
+        </select>
+        {{ invalid(errors, 'payment_method', 'Select a payment method.') }}
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="description">Description <span class="text-secondary">(optional)</span></label>
+        <input class="form-control {{ 'is-invalid' if errors.description }}" id="description" name="description"
+               maxlength="255" value="{{ values.get('description', '') }}">
+        {{ invalid(errors, 'description') }}
+      </div>
+      <div class="col-12 d-flex gap-2">
+        <button class="btn btn-primary">Save {{ txn_type }}</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('transactions.ledger', kind=kind) }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+</div></div>
+{% endblock %}
