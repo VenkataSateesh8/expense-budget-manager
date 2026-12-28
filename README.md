@@ -80,18 +80,67 @@ All tables have `created_at` and `updated_at`.
 
 ## Installation
 
-### 1. Get the code and install dependencies
+The following instructions use **Windows PowerShell**. Run PowerShell commands from the project folder unless stated otherwise. Run SQL commands only inside the MySQL prompt (`mysql>`).
 
-```bash
-cd expense-budget-manager
-python -m venv .venv
-source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
+### Prerequisites
+
+- Git
+- Python 3.9+
+- MySQL Server 8.0.16+ running locally (default port: `3306`)
+
+Check that Python and Git are available:
+
+```powershell
+python --version
+git --version
 ```
 
-### 2. Create a MySQL user
+### 1. Clone the repository
 
-Log in as an administrator (`mysql -u root -p`) and run, choosing your own password:
+Open PowerShell, navigate to the folder where you keep projects, and run:
+
+```powershell
+git clone https://github.com/VenkataSateesh8/expense-budget-manager.git
+cd expense-budget-manager
+```
+
+If you have already cloned the repository, just open PowerShell in the existing project folder.
+
+### 2. Create and activate a virtual environment
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+When activation succeeds, the prompt starts with `(.venv)`.
+
+If PowerShell blocks script activation, run the following for the current PowerShell process, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### 3. Install dependencies
+
+Install the application and development/test dependencies:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+This includes the packages from `requirements.txt` as well as pytest.
+
+### 4. Create a MySQL application user
+
+Make sure the MySQL Server service is running. Open a **separate** Command Prompt or PowerShell window and log in as a MySQL administrator:
+
+```text
+mysql -u root -p
+```
+
+Enter your MySQL root password. At the `mysql>` prompt, create a dedicated application user (replace `change-me` with a strong password of your choice) and grant access to the application and test databases:
 
 ```sql
 CREATE USER 'expense_app'@'localhost' IDENTIFIED BY 'change-me';
@@ -99,36 +148,115 @@ GRANT ALL PRIVILEGES ON expense_manager.* TO 'expense_app'@'localhost';
 GRANT ALL PRIVILEGES ON expense_manager_test.* TO 'expense_app'@'localhost';
 ```
 
-If MySQL sees your connection as coming from `127.0.0.1` and refuses it (common with
-Docker), create the same user for `'expense_app'@'%'`.
+**If the user already exists:** Do not run `CREATE USER` again. Instead, set its password and apply the grants:
 
-### 3. Configure
-
-```bash
-cp .env.example .env               # Windows: copy .env.example .env
-python -c "import secrets; print(secrets.token_hex(32))"   # paste as SECRET_KEY
+```sql
+ALTER USER 'expense_app'@'localhost' IDENTIFIED BY 'change-me';
+GRANT ALL PRIVILEGES ON expense_manager.* TO 'expense_app'@'localhost';
+GRANT ALL PRIVILEGES ON expense_manager_test.* TO 'expense_app'@'localhost';
 ```
 
-Set `DB_PASSWORD` in `.env`. Other settings are explained in the file.
+If your MySQL setup matches connections to `127.0.0.1` to a separate `%` host account, create or update that account too, using the **same password**:
 
-### 4. Initialise the database and run
+```sql
+CREATE USER 'expense_app'@'%' IDENTIFIED BY 'change-me';
+GRANT ALL PRIVILEGES ON expense_manager.* TO 'expense_app'@'%';
+GRANT ALL PRIVILEGES ON expense_manager_test.* TO 'expense_app'@'%';
+```
+
+If `expense_app`@ `%` already exists, use `ALTER USER 'expense_app'@'%' IDENTIFIED BY 'change-me';` instead of `CREATE USER`.
+
+Exit the MySQL prompt when finished:
+
+```sql
+EXIT;
+```
+
+Do not type PowerShell commands such as `Copy-Item` or `python` at the `mysql>` prompt.
+
+### 5. Create and configure the environment file
+
+Back in the **project PowerShell window**, create your local environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Generate a random Flask secret key:
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Copy the generated value, then open the environment file:
+
+```powershell
+notepad .env
+```
+
+Set `SECRET_KEY` to the generated value and make sure the database settings match the MySQL user/password you configured:
+
+```env
+SECRET_KEY=paste-your-generated-secret-key-here
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=expense_app
+DB_PASSWORD=change-me
+DB_NAME=expense_manager
+TEST_DB_NAME=expense_manager_test
+```
+
+Keep the other settings from `.env.example` unless you need to change them. Save the file and close Notepad. Use the same password for `DB_PASSWORD` as the MySQL account. Do not commit or share `.env` or your secret key.
+
+### 6. Initialize the database
+
+In the project PowerShell window, with `(.venv)` active, run:
+
+```powershell
+python scripts/init_db.py
+```
+
+A successful setup reports:
+
+```text
+Database 'expense_manager' is ready.
+```
+
+The script creates the application database and prepares its tables and default categories. Run it again if you need to ensure the schema is initialized; do not use `--reset` unless you intentionally want to delete existing application data.
+
+### 7. Start the application
+
+```powershell
+python run.py
+```
+
+Keep this terminal open while using the application. Open <http://127.0.0.1:5000> in your browser. To stop the development server, press `Ctrl+C` in the terminal.
+
+### macOS / Linux command equivalents
+
+From the repository folder, use these commands instead of the Windows virtual-environment commands:
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements-dev.txt
+cp .env.example .env
 python scripts/init_db.py
 python run.py
 ```
 
-Open <http://127.0.0.1:5000>. `python scripts/init_db.py --reset` deletes all data and starts over.
-
 ## Testing
 
-```bash
+With the virtual environment activated and MySQL running, run from the project folder:
+
+```powershell
 python -m pytest
 ```
 
 Tests run against a real MySQL database named by `TEST_DB_NAME` (default
-`expense_manager_test`). **Its tables are dropped and recreated**, and the suite refuses
-names that do not end in `_test`.
+`expense_manager_test`). **The test suite drops and recreates tables in that test database.**
+Never set `TEST_DB_NAME` to your application database or to a database containing data you need.
+The suite refuses database names that do not end in `_test`.
 
 ## REST API
 
